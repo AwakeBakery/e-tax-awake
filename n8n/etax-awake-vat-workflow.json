@@ -87,11 +87,11 @@
         220
       ],
       "retryOnFail": true,
-      "maxTries": 3,
-      "waitBetweenTries": 5000,
+      "maxTries": 2,
+      "waitBetweenTries": 3000,
       "parameters": {
         "method": "POST",
-        "url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent",
+        "url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-lite:generateContent",
         "authentication": "genericCredentialType",
         "genericAuthType": "httpHeaderAuth",
         "sendBody": true,
@@ -99,7 +99,8 @@
         "jsonBody": "={{ $json.geminiBody }}",
         "options": {}
       },
-      "notes": "Configure HTTP Header Auth credential: Name = x-goog-api-key, Value = YOUR_GEMINI_API_KEY."
+      "notes": "Configure HTTP Header Auth credential: Name = x-goog-api-key, Value = YOUR_GEMINI_API_KEY.",
+      "onError": "continueErrorOutput"
     },
     {
       "id": "11111111-1111-4111-8111-111111111106",
@@ -552,6 +553,36 @@
         "mode": "runOnceForEachItem",
         "jsCode": "// Why Code: Google Drive Upload drops $binary.data; restore PDF bytes before POST /api/ingest.\nconst driveResp = $json;\nconst pdfBinary = $('Split PDF Attachments').item.binary;\nreturn {\n  json: {\n    ...driveResp,\n    driveFileId: driveResp.id,\n    driveWebViewLink: driveResp.webViewLink\n  },\n  binary: pdfBinary\n};"
       }
+    },
+    {
+      "id": "11111111-1111-4111-8111-111111111198",
+      "name": "Gemini Fallback (3.5 Flash Lite)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        960,
+        370
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "geminiEtaxApiKey",
+          "name": "Gemini 2.5 Flash API Key"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 4000,
+      "parameters": {
+        "method": "POST",
+        "url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ $json.geminiBody }}",
+        "options": {}
+      },
+      "notes": "Automatic fallback when gemini-3.1-flash-lite hits 429/503."
     }
   ],
   "connections": {
@@ -611,6 +642,13 @@
         [
           {
             "node": "Parse & Sanity Check VAT",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Gemini Fallback (3.5 Flash Lite)",
             "type": "main",
             "index": 0
           }
@@ -740,6 +778,17 @@
         [
           {
             "node": "Sync to E-TAX AWAKE Web App",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gemini Fallback (3.5 Flash Lite)": {
+      "main": [
+        [
+          {
+            "node": "Parse & Sanity Check VAT",
             "type": "main",
             "index": 0
           }
