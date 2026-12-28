@@ -93,7 +93,9 @@
       "parameters": {
         "operation": "pdf",
         "binaryPropertyName": "data",
-        "options": {}
+        "options": {
+          "keepSource": "both"
+        }
       }
     },
     {
@@ -107,7 +109,7 @@
       ],
       "parameters": {
         "mode": "runOnceForEachItem",
-        "jsCode": "// Why Code: Selects text vs multimodal PDF base64 payload for Gemini 2.5 Flash while keeping $binary alive.\nconst src = $('Split PDF Attachments').item.json;\nconst srcBin = $('Split PDF Attachments').item.binary;\nconst extractedText = String($json.text || '').trim();\nconst isScanned = extractedText.length < 50;\nconst prompt = `คุณคือผู้เชี่ยวชาญบัญชีภาษีประเทศไทย (VAT) วิเคราะห์เอกสารนี้แล้วตอบเป็น JSON เท่านั้น\nกฎคัดกรองเข้มงวด:\n- is_vat_tax_invoice = true เฉพาะเอกสารที่เป็น: ใบกำกับภาษี (เต็มรูป/อย่างย่อ), ใบเสร็จรับเงิน/ใบกำกับภาษี, ใบลดหนี้/ใบเพิ่มหนี้ภาษีมูลค่าเพิ่ม เท่านั้น\n- is_vat_tax_invoice = false สำหรับ: ใบเสนอราคา (Quotation), ใบแจ้งหนี้/ใบวางบิล (Invoice/Billing Note ที่ไม่มีคำว่าใบกำกับภาษี), ใบสั่งซื้อ (PO), ใบเสร็จรับเงินไม่มี VAT, 50 ทวิ (หัก ณ ที่จ่าย), สลิปโอนเงิน, โบรชัวร์\n\nตอบ JSON schema:\n{\n  \"is_vat_tax_invoice\": boolean,\n  \"confidence\": number (0.0-1.0),\n  \"doc_type\": string,\n  \"vendor_name\": string,\n  \"tax_id\": string (13 digits or \"-\"),\n  \"invoice_no\": string,\n  \"doc_date\": \"YYYY-MM-DD\" (คริสต์ศักราช เช่น 2026-12-15),\n  \"subtotal\": number | null,\n  \"vat_amount\": number | null,\n  \"total_amount\": number | null\n}`;\n\nconst parts = [{ text: prompt }];\nif (isScanned) {\n  const buf = await this.helpers.getBinaryDataBuffer(0, 'data');\n  parts.push({\n    inline_data: {\n      mime_type: 'application/pdf',\n      data: buf.toString('base64')\n    }\n  });\n} else {\n  parts.push({ text: `หัวข้ออีเมล: ${src.gmailSubject || ''}\\nผู้ส่ง: ${src.gmailFrom || ''}\\nเนื้อหา PDF:\\n${extractedText.slice(0, 12000)}` });\n}\n\nreturn {\n  json: {\n    ...src,\n    isScanned,\n    geminiBody: {\n      contents: [{ parts }],\n      generationConfig: {\n        responseMimeType: 'application/json',\n        temperature: 0\n      }\n    }\n  },\n  binary: srcBin\n};"
+        "jsCode": "// Why Code: Selects text vs multimodal PDF base64 payload for Gemini while safely handling scanned PDFs when Extract PDF Text strips $binary.\nconst src = $('Split PDF Attachments').item.json;\nconst srcBin = $('Split PDF Attachments').item.binary;\nconst extractedText = String($json.text || '').trim();\nconst isScanned = extractedText.length < 50;\nconst prompt = `คุณคือผู้เชี่ยวชาญบัญชีภาษีประเทศไทย (VAT) วิเคราะห์เอกสารนี้แล้วตอบเป็น JSON เท่านั้น\nกฎคัดกรองเข้มงวด:\n- is_vat_tax_invoice = true เฉพาะเอกสารที่เป็น: ใบกำกับภาษี (เต็มรูป/อย่างย่อ), ใบเสร็จรับเงิน/ใบกำกับภาษี, ใบลดหนี้/ใบเพิ่มหนี้ภาษีมูลค่าเพิ่ม เท่านั้น\n- is_vat_tax_invoice = false สำหรับ: ใบเสนอราคา (Quotation), ใบแจ้งหนี้/ใบวางบิล (Invoice/Billing Note ที่ไม่มีคำว่าใบกำกับภาษี), ใบสั่งซื้อ (PO), ใบเสร็จรับเงินไม่มี VAT, 50 ทวิ (หัก ณ ที่จ่าย), สลิปโอนเงิน, โบรชัวร์\n\nตอบ JSON schema:\n{\n  \"is_vat_tax_invoice\": boolean,\n  \"confidence\": number (0.0-1.0),\n  \"doc_type\": string,\n  \"vendor_name\": string,\n  \"tax_id\": string (13 digits or \"-\"),\n  \"invoice_no\": string,\n  \"doc_date\": \"YYYY-MM-DD\" (คริสต์ศักราช เช่น 2026-12-15),\n  \"subtotal\": number | null,\n  \"vat_amount\": number | null,\n  \"total_amount\": number | null\n}`;\n\nconst parts = [{ text: prompt }];\nif (isScanned) {\n  let b64 = null;\n  try {\n    if ($input.item.binary?.data) {\n      const buf = await this.helpers.getBinaryDataBuffer(0, 'data');\n      b64 = buf.toString('base64');\n    } else if (srcBin?.data?.id && typeof this.helpers.getBinaryStream === 'function') {\n      const stream = await this.helpers.getBinaryStream(srcBin.data.id);\n      const buf = await this.helpers.binaryToBuffer(stream);\n      b64 = buf.toString('base64');\n    } else if (srcBin?.data?.data && srcBin.data.data !== 'filesystem-v2') {\n      b64 = srcBin.data.data;\n    }\n  } catch {\n    b64 = null;\n  }\n\n  if (b64) {\n    parts.push({\n      inline_data: {\n        mime_type: 'application/pdf',\n        data: b64\n      }\n    });\n  }\n  parts.push({\n    text: `หัวข้ออีเมล: ${src.gmailSubject || ''}\\nผู้ส่ง: ${src.gmailFrom || ''}\\nชื่อไฟล์: ${src.originalFileName || ''}\\nข้อความบางส่วน: ${extractedText}`\n  });\n} else {\n  parts.push({ text: `หัวข้ออีเมล: ${src.gmailSubject || ''}\\nผู้ส่ง: ${src.gmailFrom || ''}\\nเนื้อหา PDF:\\n${extractedText.slice(0, 12000)}` });\n}\n\nreturn {\n  json: {\n    ...src,\n    isScanned,\n    geminiBody: {\n      contents: [{ parts }],\n      generationConfig: {\n        responseMimeType: 'application/json',\n        temperature: 0\n      }\n    }\n  },\n  binary: srcBin\n};"
       }
     },
     {
@@ -136,7 +138,9 @@
         "sendBody": true,
         "specifyBody": "json",
         "jsonBody": "={{ $json.geminiBody }}",
-        "options": {}
+        "options": {
+          "timeout": 20000
+        }
       },
       "onError": "continueErrorOutput"
     },
@@ -652,7 +656,9 @@
         "sendBody": true,
         "specifyBody": "json",
         "jsonBody": "={{ $json.geminiBody }}",
-        "options": {}
+        "options": {
+          "timeout": 20000
+        }
       },
       "notes": "Automatic fallback when gemini-3.1-flash-lite hits 429/503."
     }
