@@ -4,6 +4,8 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import {
   AlertTriangle,
   Bell,
+  Building2,
+  CheckCircle2,
   ChevronRight,
   Clock,
   Download,
@@ -19,10 +21,10 @@ import {
   MoreVertical,
   Pencil,
   Plus,
+  Printer,
   RefreshCw,
   RotateCcw,
   Search,
-  CheckCircle2,
   Star,
   Trash2,
   Upload,
@@ -46,7 +48,36 @@ interface StorageStats {
   n8nUrl: string;
 }
 
-type NavTab = "storage" | "invoices" | "recents" | "review" | "favorites" | "trash";
+type NavTab = "storage" | "invoices" | "vendors" | "recents" | "review" | "favorites" | "trash";
+
+function getSenderGroupInfo(file: FileRecord): { key: string; label: string; subLabel: string } {
+  const fromRaw = (file.tax.gmailFrom || "").trim();
+  const emailMatch = fromRaw.match(/<([^>]+)>/) || fromRaw.match(/([a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,})/);
+  const email = emailMatch ? emailMatch[1].toLowerCase() : "";
+  const vendor = (file.tax.vendorName || "").trim();
+  const hasVendor = vendor && vendor !== "-" && vendor !== "Unknown";
+
+  if (email) {
+    return {
+      key: `email:${email}`,
+      label: hasVendor ? vendor : email.split("@")[0],
+      subLabel: email,
+    };
+  }
+  if (hasVendor) {
+    const normalized = vendor.toLowerCase().replace(/\s+/g, " ");
+    return {
+      key: `vendor:${normalized}`,
+      label: vendor,
+      subLabel: "ผู้ขาย / บริษัท",
+    };
+  }
+  return {
+    key: "unknown",
+    label: "ไม่ระบุผู้ส่ง",
+    subLabel: "-",
+  };
+}
 
 function formatBytes(bytes: number): string {
   if (!bytes || bytes <= 0) return "0 B";
@@ -124,6 +155,9 @@ export function EtaxShell({ initialUser }: { initialUser: AdminUser }) {
 
   const [activeTab, setActiveTab] = useState<NavTab>("storage");
   const [currentFolderId, setCurrentFolderId] = useState<string | null>(null);
+  const [selectedSenderKey, setSelectedSenderKey] = useState<string | null>(null);
+  const [checkedIds, setCheckedIds] = useState<string[]>([]);
+  const [batchPrinting, setBatchPrinting] = useState(false);
   const [viewMode, setViewMode] = useState<"list" | "grid">("list");
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedFileId, setSelectedFileId] = useState<string | null>(null);
@@ -215,6 +249,51 @@ export function EtaxShell({ initialUser }: { initialUser: AdminUser }) {
   const activeFiles = useMemo(() => files.filter((f) => !f.isTrashed), [files]);
   const recentFiles = useMemo(() => activeFiles.slice(0, 4), [activeFiles]);
 
+  const senderGroups = useMemo(() => {
+    const map = new Map<
+      string,
+      {
+        key: string;
+        label: string;
+        subLabel: string;
+        fileCount: number;
+        totalVat: number;
+        totalAmount: number;
+        lastUpdated: string;
+      }
+    >();
+    const q = searchQuery.trim().toLowerCase();
+    for (const f of activeFiles) {
+      const info = getSenderGroupInfo(f);
+      if (q && !info.label.toLowerCase().includes(q) && !info.subLabel.toLowerCase().includes(q)) {
+        continue;
+      }
+      const existing = map.get(info.key);
+      if (existing) {
+        existing.fileCount += 1;
+        existing.totalVat += f.tax.vatAmount || 0;
+        existing.totalAmount += f.tax.totalAmount || 0;
+        if (new Date(f.updatedAt).getTime() > new Date(existing.lastUpdated).getTime()) {
+          existing.lastUpdated = f.updatedAt;
+        }
+      } else {
+        map.set(info.key, {
+          ...info,
+          fileCount: 1,
+          totalVat: f.tax.vatAmount || 0,
+          totalAmount: f.tax.totalAmount || 0,
+          lastUpdated: f.updatedAt,
+        });
+      }
+    }
+    return Array.from(map.values()).sort((a, b) => b.fileCount - a.fileCount);
+  }, [activeFiles, searchQuery]);
+
+  const selectedSenderGroup = useMemo(
+    () => senderGroups.find((g) => g.key === selectedSenderKey) || null,
+    [senderGroups, selectedSenderKey]
+  );
+
   const filteredFolders = useMemo(() => {
     if (activeTab !== "storage") return [];
     const q = searchQuery.trim().toLowerCase();
@@ -236,6 +315,9 @@ export function EtaxShell({ initialUser }: { initialUser: AdminUser }) {
 
       if (activeTab === "storage" && !q) {
         if (f.folderId !== currentFolderId) return false;
+      } else if (activeTab === "vendors") {
+        if (!selectedSenderKey) return false;
+        if (getSenderGroupInfo(f).key !== selectedSenderKey) return false;
       } else if (activeTab === "favorites") {
         if (!f.isFavorite) return false;
       } else if (activeTab === "review") {
@@ -251,6 +333,7 @@ export function EtaxShell({ initialUser }: { initialUser: AdminUser }) {
       const haystack = [
         f.name,
         f.tax.vendorName,
+        f.tax.gmailFrom || "",
         f.tax.taxId,
         f.tax.invoiceNo,
         f.tax.monthKey,
@@ -260,7 +343,69 @@ export function EtaxShell({ initialUser }: { initialUser: AdminUser }) {
         .toLowerCase();
       return haystack.includes(q);
     });
-  }, [files, activeTab, currentFolderId, searchQuery]);
+  }, [files, activeTab, currentFolderId, selectedSenderKey, searchQuery]);
+
+  const allVisibleChecked =
+    filteredFiles.length > 0 && filteredFiles.every((f) => checkedIds.includes(f.id));
+
+  const checkedSummary = useMemo(() => {
+    const selected = files.filter((f) => checkedIds.includes(f.id));
+    return {
+      count: selected.length,
+      totalVat: selected.reduce((acc, f) => acc + (f.tax.vatAmount || 0), 0),
+      totalAmount: selected.reduce((acc, f) => acc + (f.tax.totalAmount || 0), 0),
+    };
+  }, [files, checkedIds]);
+
+  function toggleCheck(fileId: string) {
+    setCheckedIds((prev) =>
+      prev.includes(fileId) ? prev.filter((id) => id !== fileId) : [...prev, fileId]
+    );
+  }
+
+  function toggleCheckAllVisible() {
+    if (allVisibleChecked) {
+      const visibleSet = new Set(filteredFiles.map((f) => f.id));
+      setCheckedIds((prev) => prev.filter((id) => !visibleSet.has(id)));
+    } else {
+      setCheckedIds((prev) => Array.from(new Set([...prev, ...filteredFiles.map((f) => f.id)])));
+    }
+  }
+
+  async function handleBatchPdf(download: boolean) {
+    if (checkedIds.length === 0 || batchPrinting) return;
+    setBatchPrinting(true);
+    try {
+      const res = await fetch(`/api/files/merge${download ? "?download=1" : ""}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ fileIds: checkedIds }),
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        alert(err.message || "ไม่สามารถรวมไฟล์ PDF ได้");
+        return;
+      }
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      if (download) {
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = `etax-batch-${checkedIds.length}-files.pdf`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 5000);
+      } else {
+        const win = window.open(url, "_blank");
+        if (!win) {
+          alert("เบราว์เซอร์บล็อกหน้าต่างใหม่ กรุณาอนุญาต Pop-up เพื่อพิมพ์หลายใบ");
+        }
+      }
+    } finally {
+      setBatchPrinting(false);
+    }
+  }
 
   function openFilePreview(file: FileRecord) {
     setSelectedFileId(file.id);
@@ -414,6 +559,7 @@ export function EtaxShell({ initialUser }: { initialUser: AdminUser }) {
     badge?: number;
   }> = [
     { id: "storage", label: "คลังเอกสารของฉัน", icon: HardDrive },
+    { id: "vendors", label: "แยกตามผู้ส่ง / ร้าน", icon: Building2 },
     { id: "invoices", label: "ใบกำกับภาษี (VAT)", icon: FileText },
     { id: "recents", label: "เอกสารล่าสุด", icon: Clock },
     {
@@ -431,7 +577,11 @@ export function EtaxShell({ initialUser }: { initialUser: AdminUser }) {
       ? currentFolder
         ? currentFolder.name
         : "คลังเอกสารของฉัน"
-      : navItems.find((n) => n.id === activeTab)?.label || "คลังเอกสารของฉัน";
+      : activeTab === "vendors"
+        ? selectedSenderGroup
+          ? selectedSenderGroup.label
+          : "แยกตามผู้ส่ง / ร้าน"
+        : navItems.find((n) => n.id === activeTab)?.label || "คลังเอกสารของฉัน";
 
   return (
     <div className="h-screen w-screen overflow-hidden bg-white flex">
@@ -460,6 +610,7 @@ export function EtaxShell({ initialUser }: { initialUser: AdminUser }) {
                   onClick={() => {
                     setActiveTab(item.id);
                     if (item.id !== "storage") setCurrentFolderId(null);
+                    if (item.id !== "vendors") setSelectedSenderKey(null);
                   }}
                   className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-[13.5px] font-medium transition cursor-pointer ${
                     isActive
@@ -629,6 +780,25 @@ export function EtaxShell({ initialUser }: { initialUser: AdminUser }) {
                       {currentFolder.name}
                     </h1>
                   </>
+                ) : activeTab === "vendors" && selectedSenderGroup ? (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => setSelectedSenderKey(null)}
+                      className="text-lg font-semibold text-[#8b90a3] hover:text-[#161822] transition cursor-pointer"
+                    >
+                      แยกตามผู้ส่ง / ร้าน
+                    </button>
+                    <ChevronRight className="w-4 h-4 text-[#9aa0b4]" />
+                    <div className="min-w-0">
+                      <h1 className="text-xl font-bold text-[#161822] truncate">
+                        {selectedSenderGroup.label}
+                      </h1>
+                      <p className="text-xs text-[#8b90a3] truncate">
+                        {selectedSenderGroup.subLabel}
+                      </p>
+                    </div>
+                  </>
                 ) : (
                   <h1 className="text-xl font-bold text-[#161822] truncate">
                     {pageTitle}
@@ -739,7 +909,44 @@ export function EtaxShell({ initialUser }: { initialUser: AdminUser }) {
                 </div>
               </div>
 
-              {filteredFolders.length === 0 && filteredFiles.length === 0 ? (
+              {activeTab === "vendors" && !selectedSenderKey ? (
+                <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3.5">
+                  {senderGroups.length === 0 ? (
+                    <div className="col-span-full rounded-2xl border border-dashed border-[#dde1ee] bg-[#fafbfe] py-12 text-center text-sm text-[#8b90a3]">
+                      ยังไม่มีหมวดหมู่ผู้ส่ง
+                    </div>
+                  ) : (
+                    senderGroups.map((group) => (
+                      <button
+                        key={group.key}
+                        type="button"
+                        onClick={() => setSelectedSenderKey(group.key)}
+                        className="rounded-2xl bg-[#f7f8fc] hover:bg-[#eef0f8] border border-transparent hover:border-[#4f5bf8]/25 p-4 text-left transition cursor-pointer flex items-start gap-3.5"
+                      >
+                        <div className="w-10 h-10 rounded-xl bg-[#4f5bf8]/10 text-[#4f5bf8] flex items-center justify-center shrink-0">
+                          <Building2 className="w-5 h-5" />
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <p className="text-[13.5px] font-bold text-[#161822] truncate">
+                            {group.label}
+                          </p>
+                          <p className="text-[11.5px] text-[#8b90a3] truncate mt-0.5">
+                            {group.subLabel}
+                          </p>
+                          <div className="flex items-center justify-between gap-2 mt-2.5 text-[11.5px]">
+                            <span className="font-semibold text-[#4f5bf8]">
+                              {group.fileCount} ใบ
+                            </span>
+                            <span className="text-[#555a6e] font-medium">
+                              VAT ฿{formatMoney(group.totalVat)}
+                            </span>
+                          </div>
+                        </div>
+                      </button>
+                    ))
+                  )}
+                </div>
+              ) : filteredFolders.length === 0 && filteredFiles.length === 0 ? (
                 <div className="rounded-2xl border border-dashed border-[#dde1ee] bg-[#fafbfe] py-14 px-6 text-center">
                   <div className="w-12 h-12 rounded-2xl bg-[#4f5bf8]/10 text-[#4f5bf8] mx-auto flex items-center justify-center mb-3">
                     <FileText className="w-6 h-6" />
@@ -764,6 +971,16 @@ export function EtaxShell({ initialUser }: { initialUser: AdminUser }) {
                   <table className="w-full text-left border-collapse">
                     <thead>
                       <tr className="border-b border-[#eef0f6] text-[12px] font-medium text-[#8b90a3]">
+                        <th className="py-2.5 pr-2 w-8">
+                          <input
+                            type="checkbox"
+                            checked={allVisibleChecked}
+                            onChange={toggleCheckAllVisible}
+                            disabled={filteredFiles.length === 0}
+                            aria-label="เลือกทั้งหมด"
+                            className="w-4 h-4 rounded accent-[#4f5bf8] cursor-pointer"
+                          />
+                        </th>
                         <th className="py-2.5 pr-4 font-medium">ชื่อไฟล์ / โฟลเดอร์</th>
                         <th className="py-2.5 px-3 font-medium">ประเภท / ผู้ขาย</th>
                         <th className="py-2.5 px-3 font-medium">ยอดรวม / VAT</th>
@@ -781,6 +998,7 @@ export function EtaxShell({ initialUser }: { initialUser: AdminUser }) {
                             onClick={() => setCurrentFolderId(folder.id)}
                             className="hover:bg-[#f7f8fc] transition cursor-pointer group"
                           >
+                            <td className="py-3 pr-2 w-8" />
                             <td className="py-3 pr-4">
                               <div className="flex items-center gap-3">
                                 <FolderIcon className="w-6 h-6 shrink-0" />
@@ -815,9 +1033,25 @@ export function EtaxShell({ initialUser }: { initialUser: AdminUser }) {
                             key={file.id}
                             onClick={() => openFilePreview(file)}
                             className={`transition cursor-pointer ${
-                              isSelected ? "bg-[#4f5bf8]/6" : "hover:bg-[#f7f8fc]"
+                              checkedIds.includes(file.id)
+                                ? "bg-[#4f5bf8]/8"
+                                : isSelected
+                                  ? "bg-[#4f5bf8]/6"
+                                  : "hover:bg-[#f7f8fc]"
                             }`}
                           >
+                            <td
+                              className="py-3 pr-2 w-8"
+                              onClick={(e) => e.stopPropagation()}
+                            >
+                              <input
+                                type="checkbox"
+                                checked={checkedIds.includes(file.id)}
+                                onChange={() => toggleCheck(file.id)}
+                                aria-label={`เลือก ${file.name}`}
+                                className="w-4 h-4 rounded accent-[#4f5bf8] cursor-pointer"
+                              />
+                            </td>
                             <td className="py-3 pr-4">
                               <div className="flex items-center gap-3 min-w-0">
                                 <DocTypeIcon ext={file.extension} size="sm" />
@@ -1281,6 +1515,46 @@ export function EtaxShell({ initialUser }: { initialUser: AdminUser }) {
           )}
         </div>
       </div>
+
+      {/* FLOATING BULK PRINT / MERGE BAR */}
+      {checkedSummary.count > 0 && (
+        <div className="fixed bottom-5 left-1/2 -translate-x-1/2 z-40 bg-[#14151a] text-white rounded-2xl shadow-2xl border border-[#2d303f] px-4 py-3 flex items-center gap-4">
+          <div className="text-xs leading-tight">
+            <p className="font-bold text-white">
+              เลือกแล้ว {checkedSummary.count} ใบ
+            </p>
+            <p className="text-[#9aa0b4]">
+              VAT ฿{formatMoney(checkedSummary.totalVat)} · รวม ฿{formatMoney(checkedSummary.totalAmount)}
+            </p>
+          </div>
+          <div className="h-6 w-px bg-[#2d303f]" />
+          <button
+            type="button"
+            disabled={batchPrinting}
+            onClick={() => handleBatchPdf(false)}
+            className="h-9 px-3.5 rounded-xl bg-[#4f5bf8] hover:bg-[#404ce6] text-white text-xs font-semibold inline-flex items-center gap-1.5 transition cursor-pointer disabled:opacity-50"
+          >
+            <Printer className="w-3.5 h-3.5" />
+            {batchPrinting ? "กำลังรวมไฟล์..." : `ปริ้นที่เลือก (${checkedSummary.count})`}
+          </button>
+          <button
+            type="button"
+            disabled={batchPrinting}
+            onClick={() => handleBatchPdf(true)}
+            className="h-9 px-3.5 rounded-xl bg-[#252836] hover:bg-[#313548] text-white text-xs font-semibold inline-flex items-center gap-1.5 transition cursor-pointer disabled:opacity-50"
+          >
+            <Download className="w-3.5 h-3.5" />
+            ดาวน์โหลดรวม PDF
+          </button>
+          <button
+            type="button"
+            onClick={() => setCheckedIds([])}
+            className="h-9 px-2.5 rounded-xl hover:bg-white/10 text-[#9aa0b4] hover:text-white text-xs cursor-pointer"
+          >
+            ยกเลิก
+          </button>
+        </div>
+      )}
 
       {/* CREATE FOLDER MODAL */}
       {showCreateFolder && (
