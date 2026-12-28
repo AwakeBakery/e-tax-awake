@@ -158,7 +158,7 @@
           "folderId": {
             "__rl": true,
             "mode": "id",
-            "value": "REPLACE_WITH_GOOGLE_DRIVE_ROOT_FOLDER_ID"
+            "value": "18ItGsc6O2lRjm0-7D65FTqbrPVsjAXsF"
           }
         },
         "options": {}
@@ -215,7 +215,7 @@
         "folderId": {
           "__rl": true,
           "mode": "id",
-          "value": "REPLACE_WITH_GOOGLE_DRIVE_ROOT_FOLDER_ID"
+          "value": "18ItGsc6O2lRjm0-7D65FTqbrPVsjAXsF"
         },
         "options": {}
       }
@@ -274,7 +274,7 @@
         "documentId": {
           "__rl": true,
           "mode": "id",
-          "value": "REPLACE_WITH_GOOGLE_SHEET_ID"
+          "value": "1D7JxVUXLGdqUR8yb25vSlht_UxlNIRuAywfaqsL694k"
         },
         "sheetName": {
           "__rl": true,
@@ -311,6 +311,12 @@
       "retryOnFail": true,
       "maxTries": 3,
       "waitBetweenTries": 5000,
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "etaxAwakeIngestKey",
+          "name": "E-TAX AWAKE Ingest API Key"
+        }
+      },
       "parameters": {
         "method": "POST",
         "url": "http://etax-awake-web:3000/api/ingest",
