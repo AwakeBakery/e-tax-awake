@@ -3,6 +3,9 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertTriangle,
+  ArrowDown,
+  ArrowUp,
+  ArrowUpDown,
   Bell,
   Building2,
   CheckCircle2,
@@ -49,6 +52,8 @@ interface StorageStats {
 }
 
 type NavTab = "storage" | "invoices" | "vendors" | "recents" | "review" | "favorites" | "trash";
+type SortField = "date" | "name" | "vendor" | "total";
+type SortDir = "asc" | "desc";
 
 function getSenderGroupInfo(file: FileRecord): { key: string; label: string; subLabel: string } {
   const fromRaw = (file.tax.gmailFrom || "").trim();
@@ -117,30 +122,30 @@ function formatDateTime(iso: string): string {
 function StatusBadge({ status }: { status: TaxStatus }) {
   if (status === "verified") {
     return (
-      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium bg-emerald-50 text-emerald-700 border border-emerald-200/70">
-        <CheckCircle2 className="w-3 h-3" />
+      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium bg-emerald-50 text-emerald-700 border border-emerald-200/70 whitespace-nowrap shrink-0">
+        <CheckCircle2 className="w-3 h-3 shrink-0" />
         VAT ตรวจแล้ว
       </span>
     );
   }
   if (status === "password_protected") {
     return (
-      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium bg-amber-50 text-amber-700 border border-amber-200/70">
-        <Lock className="w-3 h-3" />
+      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium bg-amber-50 text-amber-700 border border-amber-200/70 whitespace-nowrap shrink-0">
+        <Lock className="w-3 h-3 shrink-0" />
         ติดรหัสผ่าน
       </span>
     );
   }
   if (status === "needs_review") {
     return (
-      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium bg-rose-50 text-rose-700 border border-rose-200/70">
-        <AlertTriangle className="w-3 h-3" />
+      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium bg-rose-50 text-rose-700 border border-rose-200/70 whitespace-nowrap shrink-0">
+        <AlertTriangle className="w-3 h-3 shrink-0" />
         ควรตรวจซ้ำ
       </span>
     );
   }
   return (
-    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium bg-indigo-50 text-[#4f5bf8] border border-indigo-200/70">
+    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium bg-indigo-50 text-[#4f5bf8] border border-indigo-200/70 whitespace-nowrap shrink-0">
       อัปโหลดเอง
     </span>
   );
@@ -158,6 +163,8 @@ export function EtaxShell({ initialUser }: { initialUser: AdminUser }) {
   const [selectedSenderKey, setSelectedSenderKey] = useState<string | null>(null);
   const [checkedIds, setCheckedIds] = useState<string[]>([]);
   const [batchPrinting, setBatchPrinting] = useState(false);
+  const [sortField, setSortField] = useState<SortField>("date");
+  const [sortDir, setSortDir] = useState<SortDir>("desc");
   const [viewMode, setViewMode] = useState<"list" | "grid">("list");
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedFileId, setSelectedFileId] = useState<string | null>(null);
@@ -306,7 +313,7 @@ export function EtaxShell({ initialUser }: { initialUser: AdminUser }) {
 
   const filteredFiles = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    return files.filter((f) => {
+    const list = files.filter((f) => {
       if (activeTab === "trash") {
         if (!f.isTrashed) return false;
       } else {
@@ -343,7 +350,50 @@ export function EtaxShell({ initialUser }: { initialUser: AdminUser }) {
         .toLowerCase();
       return haystack.includes(q);
     });
-  }, [files, activeTab, currentFolderId, selectedSenderKey, searchQuery]);
+
+    const dir = sortDir === "asc" ? 1 : -1;
+    return [...list].sort((a, b) => {
+      if (sortField === "name") {
+        return a.name.localeCompare(b.name, "th", { numeric: true }) * dir;
+      }
+      if (sortField === "vendor") {
+        const av = `${a.tax.vendorName || ""}|${a.tax.status}`;
+        const bv = `${b.tax.vendorName || ""}|${b.tax.status}`;
+        return av.localeCompare(bv, "th", { numeric: true }) * dir;
+      }
+      if (sortField === "total") {
+        const at = a.tax.totalAmount ?? -1;
+        const bt = b.tax.totalAmount ?? -1;
+        return (at - bt) * dir;
+      }
+      // default: date
+      const ad = a.tax.docDate || a.updatedAt.slice(0, 10);
+      const bd = b.tax.docDate || b.updatedAt.slice(0, 10);
+      const cmp = ad.localeCompare(bd);
+      if (cmp !== 0) return cmp * dir;
+      return (new Date(a.updatedAt).getTime() - new Date(b.updatedAt).getTime()) * dir;
+    });
+  }, [files, activeTab, currentFolderId, selectedSenderKey, searchQuery, sortField, sortDir]);
+
+  function handleSort(field: SortField) {
+    if (sortField === field) {
+      setSortDir((prev) => (prev === "asc" ? "desc" : "asc"));
+    } else {
+      setSortField(field);
+      setSortDir(field === "name" || field === "vendor" ? "asc" : "desc");
+    }
+  }
+
+  function renderSortIcon(field: SortField) {
+    if (sortField !== field) {
+      return <ArrowUpDown className="w-3.5 h-3.5 text-[#c0c5d4] inline ml-1" />;
+    }
+    return sortDir === "asc" ? (
+      <ArrowUp className="w-3.5 h-3.5 text-[#4f5bf8] inline ml-1" />
+    ) : (
+      <ArrowDown className="w-3.5 h-3.5 text-[#4f5bf8] inline ml-1" />
+    );
+  }
 
   const allVisibleChecked =
     filteredFiles.length > 0 && filteredFiles.every((f) => checkedIds.includes(f.id));
@@ -877,11 +927,31 @@ export function EtaxShell({ initialUser }: { initialUser: AdminUser }) {
 
             {/* ALL FILES SECTION */}
             <section>
-              <div className="flex items-center justify-between mb-3">
+              <div className="flex items-center justify-between gap-3 mb-3 flex-wrap">
                 <h2 className="text-[13.5px] font-semibold text-[#161822]">
                   ไฟล์และโฟลเดอร์ทั้งหมด
                 </h2>
-                <div className="flex items-center gap-1 bg-[#f5f6fa] p-1 rounded-lg">
+                <div className="flex items-center gap-2">
+                  <select
+                    aria-label="เรียงลำดับ"
+                    value={`${sortField}:${sortDir}`}
+                    onChange={(e) => {
+                      const [f, d] = e.target.value.split(":") as [SortField, SortDir];
+                      setSortField(f);
+                      setSortDir(d);
+                    }}
+                    className="h-8 px-2.5 rounded-lg bg-[#f5f6fa] border border-[#e6e8f0] text-[12px] font-medium text-[#161822] outline-none focus:border-[#4f5bf8] cursor-pointer"
+                  >
+                    <option value="date:desc">วันที่: ใหม่ → เก่า</option>
+                    <option value="date:asc">วันที่: เก่า → ใหม่</option>
+                    <option value="name:asc">ชื่อไฟล์: ก-ฮ / A-Z</option>
+                    <option value="name:desc">ชื่อไฟล์: ฮ-ก / Z-A</option>
+                    <option value="vendor:asc">ประเภท/ผู้ขาย: ก-ฮ / A-Z</option>
+                    <option value="vendor:desc">ประเภท/ผู้ขาย: ฮ-ก / Z-A</option>
+                    <option value="total:desc">ยอดรวม: มาก → น้อย</option>
+                    <option value="total:asc">ยอดรวม: น้อย → มาก</option>
+                  </select>
+                  <div className="flex items-center gap-1 bg-[#f5f6fa] p-1 rounded-lg">
                   <button
                     type="button"
                     onClick={() => setViewMode("list")}
@@ -894,18 +964,19 @@ export function EtaxShell({ initialUser }: { initialUser: AdminUser }) {
                   >
                     <List className="w-3.5 h-3.5" />
                   </button>
-                  <button
-                    type="button"
-                    onClick={() => setViewMode("grid")}
-                    aria-label="Grid view"
-                    className={`p-1.5 rounded-md transition cursor-pointer ${
-                      viewMode === "grid"
-                        ? "bg-white text-[#161822] shadow-xs"
-                        : "text-[#8b90a3] hover:text-[#161822]"
-                    }`}
-                  >
-                    <LayoutGrid className="w-3.5 h-3.5" />
-                  </button>
+                    <button
+                      type="button"
+                      onClick={() => setViewMode("grid")}
+                      aria-label="Grid view"
+                      className={`p-1.5 rounded-md transition cursor-pointer ${
+                        viewMode === "grid"
+                          ? "bg-white text-[#161822] shadow-xs"
+                          : "text-[#8b90a3] hover:text-[#161822]"
+                      }`}
+                    >
+                      <LayoutGrid className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
                 </div>
               </div>
 
@@ -981,10 +1052,54 @@ export function EtaxShell({ initialUser }: { initialUser: AdminUser }) {
                             className="w-4 h-4 rounded accent-[#4f5bf8] cursor-pointer"
                           />
                         </th>
-                        <th className="py-2.5 pr-4 font-medium">ชื่อไฟล์ / โฟลเดอร์</th>
-                        <th className="py-2.5 px-3 font-medium">ประเภท / ผู้ขาย</th>
-                        <th className="py-2.5 px-3 font-medium">ยอดรวม / VAT</th>
-                        <th className="py-2.5 px-3 font-medium">วันที่เอกสาร / อัปเดต</th>
+                        <th className="py-2.5 pr-4 font-medium whitespace-nowrap">
+                          <button
+                            type="button"
+                            onClick={() => handleSort("name")}
+                            className={`inline-flex items-center hover:text-[#161822] transition cursor-pointer ${
+                              sortField === "name" ? "text-[#4f5bf8] font-semibold" : ""
+                            }`}
+                          >
+                            ชื่อไฟล์ / โฟลเดอร์
+                            {renderSortIcon("name")}
+                          </button>
+                        </th>
+                        <th className="py-2.5 px-3 font-medium whitespace-nowrap">
+                          <button
+                            type="button"
+                            onClick={() => handleSort("vendor")}
+                            className={`inline-flex items-center hover:text-[#161822] transition cursor-pointer ${
+                              sortField === "vendor" ? "text-[#4f5bf8] font-semibold" : ""
+                            }`}
+                          >
+                            ประเภท / ผู้ขาย
+                            {renderSortIcon("vendor")}
+                          </button>
+                        </th>
+                        <th className="py-2.5 px-3 font-medium whitespace-nowrap">
+                          <button
+                            type="button"
+                            onClick={() => handleSort("total")}
+                            className={`inline-flex items-center hover:text-[#161822] transition cursor-pointer ${
+                              sortField === "total" ? "text-[#4f5bf8] font-semibold" : ""
+                            }`}
+                          >
+                            ยอดรวม / VAT
+                            {renderSortIcon("total")}
+                          </button>
+                        </th>
+                        <th className="py-2.5 px-3 font-medium whitespace-nowrap">
+                          <button
+                            type="button"
+                            onClick={() => handleSort("date")}
+                            className={`inline-flex items-center hover:text-[#161822] transition cursor-pointer ${
+                              sortField === "date" ? "text-[#4f5bf8] font-semibold" : ""
+                            }`}
+                          >
+                            วันที่เอกสาร
+                            {renderSortIcon("date")}
+                          </button>
+                        </th>
                         <th className="py-2.5 pl-2 w-10" />
                       </tr>
                     </thead>
@@ -1087,7 +1202,7 @@ export function EtaxShell({ initialUser }: { initialUser: AdminUser }) {
                                 </p>
                               )}
                             </td>
-                            <td className="py-3 px-3 text-[#8b90a3] text-[12px]">
+                            <td className="py-3 px-3 text-[#8b90a3] text-[12px] whitespace-nowrap">
                               {file.tax.docDate || formatDateTime(file.updatedAt)}
                             </td>
                             <td
