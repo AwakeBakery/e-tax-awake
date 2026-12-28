@@ -395,7 +395,120 @@
             "ลิงก์ไฟล์ PDF": "={{ $json.webViewLink }}",
             "สถานะ": "={{ $('Merge Folder ID + PDF Binary').item.json.status }}",
             "Gmail Message ID": "={{ $('Merge Folder ID + PDF Binary').item.json.gmailMessageId }}"
-          }
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "เดือนภาษี",
+              "displayName": "เดือนภาษี",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "วันที่เอกสาร",
+              "displayName": "วันที่เอกสาร",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "ผู้ขาย",
+              "displayName": "ผู้ขาย",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "เลขผู้เสียภาษี",
+              "displayName": "เลขผู้เสียภาษี",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "เลขที่ใบกำกับภาษี",
+              "displayName": "เลขที่ใบกำกับภาษี",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "ยอดก่อน VAT",
+              "displayName": "ยอดก่อน VAT",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "VAT 7%",
+              "displayName": "VAT 7%",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "ยอดรวมสุทธิ",
+              "displayName": "ยอดรวมสุทธิ",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "ชื่อไฟล์",
+              "displayName": "ชื่อไฟล์",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "ลิงก์ไฟล์ PDF",
+              "displayName": "ลิงก์ไฟล์ PDF",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "สถานะ",
+              "displayName": "สถานะ",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Gmail Message ID",
+              "displayName": "Gmail Message ID",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
         },
         "options": {}
       }
