@@ -303,16 +303,15 @@
     {
       "id": "33333333-3333-4333-8333-333333333314",
       "name": "Merge Folder ID + PDF Binary",
-      "type": "n8n-nodes-base.merge",
-      "typeVersion": 3,
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
       "position": [
         2440,
         260
       ],
       "parameters": {
-        "mode": "combine",
-        "combineBy": "combineByPosition",
-        "options": {}
+        "mode": "runOnceForEachItem",
+        "jsCode": "// Why Code: Guarantees Drive folder id is merged with original PDF $binary.data before upload.\nconst folderId = $json.id;\nconst taxMeta = $('IF Is VAT Tax Invoice').item.json;\nconst pdfBinary = $('IF Is VAT Tax Invoice').item.binary || $('Split PDF Attachments').item.binary;\nreturn {\n  json: {\n    ...$json,\n    ...taxMeta,\n    id: folderId,\n    driveFolderId: folderId\n  },\n  binary: pdfBinary\n};"
       }
     },
     {
@@ -407,7 +406,7 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        2940,
+        3060,
         360
       ],
       "credentials": {
@@ -495,6 +494,20 @@
         "labelIds": [
           "Label_333983557124283485"
         ]
+      }
+    },
+    {
+      "id": "33333333-3333-4333-8333-333333333399",
+      "name": "Restore Binary for Web Sync",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2820,
+        360
+      ],
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "// Why Code: Google Drive Upload drops $binary.data; restore PDF bytes before POST /api/ingest.\nconst driveResp = $json;\nconst pdfBinary = $('Merge Folder ID + PDF Binary').item.binary || $('Split PDF Attachments').item.binary;\nreturn {\n  json: {\n    ...driveResp,\n    driveFileId: driveResp.id,\n    driveWebViewLink: driveResp.webViewLink\n  },\n  binary: pdfBinary\n};"
       }
     }
   ],
@@ -612,11 +625,6 @@
             "node": "Find Month Folder (Drive)",
             "type": "main",
             "index": 0
-          },
-          {
-            "node": "Merge Folder ID + PDF Binary",
-            "type": "main",
-            "index": 1
           }
         ],
         [
@@ -688,7 +696,7 @@
             "index": 0
           },
           {
-            "node": "Sync to E-TAX AWAKE Web App",
+            "node": "Restore Binary for Web Sync",
             "type": "main",
             "index": 0
           }
@@ -700,6 +708,17 @@
         [
           {
             "node": "Gmail Label eTax-Saved",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Restore Binary for Web Sync": {
+      "main": [
+        [
+          {
+            "node": "Sync to E-TAX AWAKE Web App",
             "type": "main",
             "index": 0
           }
