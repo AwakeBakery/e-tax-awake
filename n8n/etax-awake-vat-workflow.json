@@ -180,7 +180,7 @@
       "parameters": {
         "resource": "fileFolder",
         "operation": "search",
-        "queryString": "={{ $json.monthKey }}",
+        "queryString": "={{ $('IF Is VAT Tax Invoice').first().json.monthKey }}",
         "filter": {
           "whatToSearch": "folders",
           "folderId": {
@@ -191,7 +191,8 @@
         },
         "options": {}
       },
-      "notes": "Replace REPLACE_WITH_GOOGLE_DRIVE_ROOT_FOLDER_ID with your Tax-Invoices root folder ID in Google Drive."
+      "notes": "Replace REPLACE_WITH_GOOGLE_DRIVE_ROOT_FOLDER_ID with your Tax-Invoices root folder ID in Google Drive.",
+      "executeOnce": true
     },
     {
       "id": "11111111-1111-4111-8111-111111111110",
@@ -240,7 +241,7 @@
       "parameters": {
         "resource": "folder",
         "operation": "create",
-        "name": "={{ $('IF Is VAT Tax Invoice').item.json.monthKey }}",
+        "name": "={{ $('IF Is VAT Tax Invoice').first().json.monthKey }}",
         "driveId": {
           "__rl": true,
           "mode": "list",
@@ -264,8 +265,8 @@
         260
       ],
       "parameters": {
-        "mode": "runOnceForEachItem",
-        "jsCode": "// Why Code: Guarantees Drive folder id is merged with original PDF $binary.data before upload.\nconst folderId = $json.id;\nconst taxMeta = $('IF Is VAT Tax Invoice').item.json;\nconst pdfBinary = $('Split PDF Attachments').item.binary;\nreturn {\n  json: {\n    ...$json,\n    ...taxMeta,\n    id: folderId,\n    driveFolderId: folderId\n  },\n  binary: pdfBinary\n};"
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Why Code: Handles emails with multiple PDF attachments (e.g. 20 PDFs in 1 email) using 1 Drive folder id.\nconst folderId = $input.first()?.json?.id || '';\nconst taxItems = $('IF Is VAT Tax Invoice').all();\nconst splitItems = $('Split PDF Attachments').all();\n\nreturn taxItems.map((t, i) => {\n  const match = splitItems.find(\n    (s) =>\n      s.json.gmailMessageId === t.json.gmailMessageId &&\n      s.json.originalFileName === t.json.originalFileName\n  ) || splitItems[i];\n  return {\n    json: {\n      ...t.json,\n      id: folderId,\n      driveFolderId: folderId\n    },\n    binary: match ? match.binary : undefined,\n    pairedItem: { item: 0 }\n  };\n});"
       },
       "notes": "Re-combines the Drive folder id (input 0) with the original PDF binary + tax metadata (input 1)."
     },
@@ -515,10 +516,11 @@
       "parameters": {
         "resource": "message",
         "operation": "addLabels",
-        "messageId": "={{ $('Merge Folder ID + PDF Binary').item.json.gmailMessageId }}",
+        "messageId": "={{ $('Merge Folder ID + PDF Binary').first().json.gmailMessageId }}",
         "labelIds": []
       },
-      "notes": "Create a Gmail label named 'eTax-Saved' and select it in labelIds."
+      "notes": "Create a Gmail label named 'eTax-Saved' and select it in labelIds.",
+      "executeOnce": true
     },
     {
       "id": "11111111-1111-4111-8111-111111111117",
@@ -550,8 +552,8 @@
         360
       ],
       "parameters": {
-        "mode": "runOnceForEachItem",
-        "jsCode": "// Why Code: Google Drive Upload drops $binary.data; restore PDF bytes before POST /api/ingest.\nconst driveResp = $json;\nconst pdfBinary = $('Split PDF Attachments').item.binary;\nreturn {\n  json: {\n    ...driveResp,\n    driveFileId: driveResp.id,\n    driveWebViewLink: driveResp.webViewLink\n  },\n  binary: pdfBinary\n};"
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Why Code: Google Drive Upload drops $binary.data; restore each PDF binary by displayName/index for POST /api/ingest.\nconst driveItems = $input.all();\nconst mergedItems = $('Merge Folder ID + PDF Binary').all();\nreturn driveItems.map((d, i) => {\n  const m = mergedItems.find((x) => x.json.displayName === d.json.name) || mergedItems[i];\n  return {\n    json: {\n      ...d.json,\n      driveFileId: d.json.id,\n      driveWebViewLink: d.json.webViewLink\n    },\n    binary: m ? m.binary : undefined,\n    pairedItem: { item: i }\n  };\n});"
       }
     },
     {
