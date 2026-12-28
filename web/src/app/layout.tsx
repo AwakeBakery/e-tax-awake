@@ -15,7 +15,7 @@ const notoThai = Noto_Sans_Thai({
 });
 
 export const metadata: Metadata = {
-  title: "E-TAX AWAKE — Tax Invoice Vault",
+  title: "E-TAX AWAKE — คลังใบกำกับภาษี (VAT)",
   description: "ระบบจัดเก็บและจัดการใบกำกับภาษี (VAT) อัตโนมัติสำหรับ AWAKE",
 };
 

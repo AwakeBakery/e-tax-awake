@@ -413,25 +413,25 @@ export function EtaxShell({ initialUser }: { initialUser: AdminUser }) {
     icon: React.ComponentType<{ className?: string }>;
     badge?: number;
   }> = [
-    { id: "storage", label: "My storage", icon: HardDrive },
-    { id: "invoices", label: "VAT Invoices", icon: FileText },
-    { id: "recents", label: "Recents", icon: Clock },
+    { id: "storage", label: "คลังเอกสารของฉัน", icon: HardDrive },
+    { id: "invoices", label: "ใบกำกับภาษี (VAT)", icon: FileText },
+    { id: "recents", label: "เอกสารล่าสุด", icon: Clock },
     {
       id: "review",
-      label: "Needs review",
+      label: "ต้องตรวจสอบ",
       icon: AlertTriangle,
       badge: stats?.needsReviewCount || 0,
     },
-    { id: "favorites", label: "Favorites", icon: Star },
-    { id: "trash", label: "Trash", icon: Trash2 },
+    { id: "favorites", label: "รายการโปรด", icon: Star },
+    { id: "trash", label: "ถังขยะ", icon: Trash2 },
   ];
 
   const pageTitle =
     activeTab === "storage"
       ? currentFolder
         ? currentFolder.name
-        : "My storage"
-      : navItems.find((n) => n.id === activeTab)?.label || "My storage";
+        : "คลังเอกสารของฉัน"
+      : navItems.find((n) => n.id === activeTab)?.label || "คลังเอกสารของฉัน";
 
   return (
     <div className="h-screen w-screen overflow-hidden bg-white flex">
@@ -491,7 +491,7 @@ export function EtaxShell({ initialUser }: { initialUser: AdminUser }) {
         {/* Bottom Storage & Sheet Card */}
         <div className="bg-[#1e2028] border border-[#282b36] rounded-2xl p-4">
           <div className="flex items-center justify-between mb-2">
-            <span className="text-[13px] font-semibold text-white">Storage</span>
+            <span className="text-[13px] font-semibold text-white">พื้นที่จัดเก็บ</span>
             <span className="text-[11px] text-[#8f95ab]">
               {stats?.totalFiles ?? 0} ใบ
             </span>
@@ -503,7 +503,7 @@ export function EtaxShell({ initialUser }: { initialUser: AdminUser }) {
             />
           </div>
           <p className="text-[11.5px] text-[#8f95ab] mb-1">
-            {formatBytes(stats?.usedBytes ?? 0)} of{" "}
+            ใช้ไป {formatBytes(stats?.usedBytes ?? 0)} จาก{" "}
             {formatBytes(stats?.quotaBytes ?? 5368709120)}
           </p>
           <p className="text-[11px] text-[#b4bad0] mb-3.5">
@@ -518,7 +518,7 @@ export function EtaxShell({ initialUser }: { initialUser: AdminUser }) {
               className="w-full h-9 rounded-xl bg-[#4f5bf8] hover:bg-[#404ce6] text-white text-[12.5px] font-semibold flex items-center justify-center gap-1.5 transition"
             >
               <FileSpreadsheet className="w-3.5 h-3.5" />
-              Open Google Sheet
+              เปิด Google Sheet
             </a>
           ) : (
             <a
@@ -526,7 +526,7 @@ export function EtaxShell({ initialUser }: { initialUser: AdminUser }) {
               className="w-full h-9 rounded-xl bg-[#4f5bf8] hover:bg-[#404ce6] text-white text-[12.5px] font-semibold flex items-center justify-center gap-1.5 transition"
             >
               <FileSpreadsheet className="w-3.5 h-3.5" />
-              Export CSV (VAT)
+              ส่งออก CSV (VAT)
             </a>
           )}
         </div>
@@ -543,7 +543,7 @@ export function EtaxShell({ initialUser }: { initialUser: AdminUser }) {
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search your file, vendor, tax ID..."
+              placeholder="ค้นหาชื่อไฟล์, ชื่อผู้ขาย, เลขผู้เสียภาษี..."
               className="w-full h-10 pl-10 pr-14 rounded-xl bg-[#f6f7fb] border border-transparent focus:border-[#4f5bf8]/40 focus:bg-white text-[13px] text-[#161822] placeholder:text-[#9aa0b4] outline-none transition"
             />
             <span className="absolute right-2.5 top-1/2 -translate-y-1/2 px-1.5 py-0.5 rounded-md bg-white border border-[#e6e8f0] text-[10.5px] font-medium text-[#8b90a3]">
@@ -622,7 +622,7 @@ export function EtaxShell({ initialUser }: { initialUser: AdminUser }) {
                       onClick={() => setCurrentFolderId(null)}
                       className="text-lg font-semibold text-[#8b90a3] hover:text-[#161822] transition cursor-pointer"
                     >
-                      My storage
+                      คลังเอกสารของฉัน
                     </button>
                     <ChevronRight className="w-4 h-4 text-[#9aa0b4]" />
                     <h1 className="text-xl font-bold text-[#161822] truncate">
@@ -643,7 +643,7 @@ export function EtaxShell({ initialUser }: { initialUser: AdminUser }) {
                   className="h-9 px-3.5 rounded-xl bg-[#f5f6fa] hover:bg-[#ebedf5] text-[#161822] text-[13px] font-semibold inline-flex items-center gap-2 transition cursor-pointer"
                 >
                   <Upload className="w-4 h-4 text-[#4f5bf8]" />
-                  Upload
+                  อัปโหลด
                 </button>
                 <button
                   type="button"
@@ -657,7 +657,7 @@ export function EtaxShell({ initialUser }: { initialUser: AdminUser }) {
                   className="h-9 px-3.5 rounded-xl bg-[#f5f6fa] hover:bg-[#ebedf5] text-[#161822] text-[13px] font-semibold inline-flex items-center gap-2 transition cursor-pointer"
                 >
                   <FolderPlus className="w-4 h-4 text-[#4f5bf8]" />
-                  Create
+                  สร้างโฟลเดอร์
                 </button>
               </div>
             </div>
@@ -667,7 +667,7 @@ export function EtaxShell({ initialUser }: { initialUser: AdminUser }) {
               <section className="mb-7">
                 <div className="flex items-center justify-between mb-3">
                   <h2 className="text-[13.5px] font-semibold text-[#161822]">
-                    Recent files
+                    ไฟล์ล่าสุด
                   </h2>
                   <span className="text-[12px] text-[#8b90a3]">
                     ล่าสุด {recentFiles.length} ไฟล์
@@ -709,7 +709,7 @@ export function EtaxShell({ initialUser }: { initialUser: AdminUser }) {
             <section>
               <div className="flex items-center justify-between mb-3">
                 <h2 className="text-[13.5px] font-semibold text-[#161822]">
-                  All files
+                  ไฟล์และโฟลเดอร์ทั้งหมด
                 </h2>
                 <div className="flex items-center gap-1 bg-[#f5f6fa] p-1 rounded-lg">
                   <button
@@ -764,10 +764,10 @@ export function EtaxShell({ initialUser }: { initialUser: AdminUser }) {
                   <table className="w-full text-left border-collapse">
                     <thead>
                       <tr className="border-b border-[#eef0f6] text-[12px] font-medium text-[#8b90a3]">
-                        <th className="py-2.5 pr-4 font-medium">Name</th>
-                        <th className="py-2.5 px-3 font-medium">Type / Vendor</th>
-                        <th className="py-2.5 px-3 font-medium">VAT / Size</th>
-                        <th className="py-2.5 px-3 font-medium">Last modified</th>
+                        <th className="py-2.5 pr-4 font-medium">ชื่อไฟล์ / โฟลเดอร์</th>
+                        <th className="py-2.5 px-3 font-medium">ประเภท / ผู้ขาย</th>
+                        <th className="py-2.5 px-3 font-medium">ยอดรวม / VAT</th>
+                        <th className="py-2.5 px-3 font-medium">วันที่เอกสาร / อัปเดต</th>
                         <th className="py-2.5 pl-2 w-10" />
                       </tr>
                     </thead>
@@ -790,7 +790,7 @@ export function EtaxShell({ initialUser }: { initialUser: AdminUser }) {
                               </div>
                             </td>
                             <td className="py-3 px-3 text-[#767b8e]">
-                              Folder ({meta?.fileCount ?? 0} files)
+                              โฟลเดอร์ ({meta?.fileCount ?? 0} ไฟล์)
                             </td>
                             <td className="py-3 px-3 text-[#767b8e]">
                               {meta && meta.totalVat > 0
@@ -839,7 +839,7 @@ export function EtaxShell({ initialUser }: { initialUser: AdminUser }) {
                             <td className="py-3 px-3 text-[#555a6e] max-w-[180px] truncate">
                               {file.tax.vendorName !== "-"
                                 ? file.tax.vendorName
-                                : "Tax Invoice"}
+                                : "ใบกำกับภาษี"}
                             </td>
                             <td className="py-3 px-3">
                               <p className="font-medium text-[#161822]">
@@ -951,7 +951,7 @@ export function EtaxShell({ initialUser }: { initialUser: AdminUser }) {
                           {folder.name}
                         </p>
                         <p className="text-[11.5px] text-[#8b90a3] mt-0.5">
-                          {meta?.fileCount ?? 0} files
+                          {meta?.fileCount ?? 0} ไฟล์
                         </p>
                       </button>
                     );
@@ -992,7 +992,7 @@ export function EtaxShell({ initialUser }: { initialUser: AdminUser }) {
             <aside className="w-[330px] xl:w-[350px] shrink-0 border-l border-[#eef0f6] bg-white flex flex-col overflow-y-auto p-5">
               <div className="flex items-center justify-between mb-4">
                 <h2 className="text-[15px] font-bold text-[#161822]">
-                  File preview
+                  ตัวอย่างไฟล์
                 </h2>
                 <button
                   type="button"
@@ -1084,7 +1084,7 @@ export function EtaxShell({ initialUser }: { initialUser: AdminUser }) {
               {/* Description */}
               <div className="mb-5">
                 <h3 className="text-[12.5px] font-bold text-[#161822] mb-1.5">
-                  Description
+                  รายละเอียด
                 </h3>
                 <p className="text-[12.5px] text-[#767b8e] leading-relaxed">
                   {selectedFile.description || "ใบกำกับภาษี (VAT)"}
@@ -1095,7 +1095,7 @@ export function EtaxShell({ initialUser }: { initialUser: AdminUser }) {
               <div className="border-t border-[#eef0f6] pt-4">
                 <div className="flex items-center justify-between mb-3">
                   <h3 className="text-[12.5px] font-bold text-[#161822]">
-                    Properties (VAT)
+                    ข้อมูลใบกำกับภาษี (VAT)
                   </h3>
                   {editingMeta && (
                     <button
@@ -1221,55 +1221,55 @@ export function EtaxShell({ initialUser }: { initialUser: AdminUser }) {
                 ) : (
                   <dl className="space-y-2.5 text-[12.5px]">
                     <div className="flex justify-between gap-3">
-                      <dt className="text-[#8b90a3]">Vendor</dt>
+                      <dt className="text-[#8b90a3]">ผู้ขาย / บริษัท</dt>
                       <dd className="font-semibold text-[#161822] text-right truncate">
                         {selectedFile.tax.vendorName}
                       </dd>
                     </div>
                     <div className="flex justify-between gap-3">
-                      <dt className="text-[#8b90a3]">Tax ID</dt>
+                      <dt className="text-[#8b90a3]">เลขผู้เสียภาษี</dt>
                       <dd className="font-semibold text-[#161822]">
                         {selectedFile.tax.taxId}
                       </dd>
                     </div>
                     <div className="flex justify-between gap-3">
-                      <dt className="text-[#8b90a3]">Invoice No.</dt>
+                      <dt className="text-[#8b90a3]">เลขที่ใบกำกับภาษี</dt>
                       <dd className="font-semibold text-[#161822]">
                         {selectedFile.tax.invoiceNo}
                       </dd>
                     </div>
                     <div className="flex justify-between gap-3">
-                      <dt className="text-[#8b90a3]">Doc Date</dt>
+                      <dt className="text-[#8b90a3]">วันที่เอกสาร</dt>
                       <dd className="font-semibold text-[#161822]">
                         {selectedFile.tax.docDate}
                       </dd>
                     </div>
                     <div className="flex justify-between gap-3">
-                      <dt className="text-[#8b90a3]">Before VAT</dt>
+                      <dt className="text-[#8b90a3]">ยอดก่อน VAT</dt>
                       <dd className="font-semibold text-[#161822]">
                         ฿{formatMoney(selectedFile.tax.subtotal)}
                       </dd>
                     </div>
                     <div className="flex justify-between gap-3">
-                      <dt className="text-[#8b90a3]">VAT 7%</dt>
+                      <dt className="text-[#8b90a3]">ภาษีมูลค่าเพิ่ม 7%</dt>
                       <dd className="font-semibold text-[#4f5bf8]">
                         ฿{formatMoney(selectedFile.tax.vatAmount)}
                       </dd>
                     </div>
                     <div className="flex justify-between gap-3">
-                      <dt className="text-[#8b90a3]">Total</dt>
+                      <dt className="text-[#8b90a3]">ยอดรวมสุทธิ</dt>
                       <dd className="font-bold text-[#161822]">
                         ฿{formatMoney(selectedFile.tax.totalAmount)}
                       </dd>
                     </div>
                     <div className="flex justify-between gap-3 pt-2 border-t border-[#f2f3f8]">
-                      <dt className="text-[#8b90a3]">Size</dt>
+                      <dt className="text-[#8b90a3]">ขนาดไฟล์</dt>
                       <dd className="font-medium text-[#555a6e]">
                         {formatBytes(selectedFile.sizeBytes)}
                       </dd>
                     </div>
                     <div className="flex justify-between gap-3">
-                      <dt className="text-[#8b90a3]">Modified</dt>
+                      <dt className="text-[#8b90a3]">อัปเดตล่าสุด</dt>
                       <dd className="font-medium text-[#555a6e]">
                         {formatDateTime(selectedFile.updatedAt)}
                       </dd>
