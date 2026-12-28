@@ -1,0 +1,12 @@
+.env
+.env.*
+!.env.example
+node_modules/
+.next/
+local_files/
+web/node_modules/
+web/.next/
+web/data/
+*.log
+.DS_Store
+Thumbs.db

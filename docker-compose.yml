@@ -1,0 +1,125 @@
+name: etax-awake
+
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+services:
+  # ----------------------------------------------------------------------------
+  # 1. E-TAX AWAKE Web App (Incloud-style Vault + awake-webapp Shared PIN Auth)
+  # ----------------------------------------------------------------------------
+  etax-awake-web:
+    build:
+      context: ./web
+      dockerfile: Dockerfile
+    container_name: etax-awake-web
+    image: etax-awake-web:latest
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${WEB_PORT:-3020}:3000"
+    environment:
+      - NODE_ENV=production
+      - PORT=3000
+      - NODE_OPTIONS=--max-old-space-size=384
+      - AWAKE_DATABASE_URL=${AWAKE_DATABASE_URL:?set AWAKE_DATABASE_URL in .env}
+      - SESSION_SECRET=${SESSION_SECRET:?set SESSION_SECRET in .env}
+      - ETAX_INGEST_KEY=${ETAX_INGEST_KEY:?set ETAX_INGEST_KEY in .env}
+      - ETAX_DATA_DIR=/app/data
+      - STORAGE_QUOTA_BYTES=${STORAGE_QUOTA_BYTES:-5368709120}
+      - GOOGLE_SHEET_URL=${GOOGLE_SHEET_URL:-}
+      - GOOGLE_DRIVE_FOLDER_URL=${GOOGLE_DRIVE_FOLDER_URL:-}
+      - N8N_PUBLIC_URL=https://${N8N_SUBDOMAIN}.${DOMAIN_NAME}
+    volumes:
+      - etax_awake_web_data:/app/data
+    networks:
+      - etax_awake_net
+      - awake-postgres
+    mem_limit: 512m
+    cpus: 0.75
+    logging: *default-logging
+
+  # ----------------------------------------------------------------------------
+  # 2. n8n 3.x Single Mode (SQLite + Filesystem Binary Mode + Auto-Prune)
+  # ----------------------------------------------------------------------------
+  etax-awake-n8n:
+    image: docker.n8n.io/n8nio/n8n:${N8N_IMAGE_TAG:?set N8N_IMAGE_TAG in .env}
+    container_name: etax-awake-n8n
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${N8N_PORT:-5678}:5678"
+    environment:
+      - N8N_HOST=${N8N_SUBDOMAIN}.${DOMAIN_NAME}
+      - N8N_PORT=5678
+      - N8N_PROTOCOL=https
+      - N8N_EDITOR_BASE_URL=https://${N8N_SUBDOMAIN}.${DOMAIN_NAME}/
+      - N8N_WEBHOOK_URL=https://${N8N_SUBDOMAIN}.${DOMAIN_NAME}/
+      - N8N_PROXY_HOPS=1
+      - GENERIC_TIMEZONE=${GENERIC_TIMEZONE:-Asia/Bangkok}
+      - TZ=${GENERIC_TIMEZONE:-Asia/Bangkok}
+      - NODE_ENV=production
+      - NODE_OPTIONS=--max-old-space-size=768
+      # Encryption & Security
+      - N8N_ENCRYPTION_KEY=${N8N_ENCRYPTION_KEY:?set N8N_ENCRYPTION_KEY in .env}
+      - N8N_SECURE_COOKIE=true
+      - N8N_DIAGNOSTICS_ENABLED=false
+      - N8N_PERSONALIZATION_ENABLED=false
+      - N8N_HIRING_BANNER_ENABLED=false
+      - N8N_BLOCK_ENV_ACCESS_IN_NODE=true
+      # External Task Runners (required in n8n 3.x)
+      - N8N_RUNNERS_MODE=external
+      - N8N_RUNNERS_BROKER_LISTEN_ADDRESS=0.0.0.0
+      - N8N_RUNNERS_AUTH_TOKEN=${N8N_RUNNERS_AUTH_TOKEN:?set N8N_RUNNERS_AUTH_TOKEN in .env}
+      # Resource Efficiency (Binary on disk + Execution Pruning)
+      - N8N_DEFAULT_BINARY_DATA_MODE=filesystem
+      - EXECUTIONS_DATA_PRUNE=true
+      - EXECUTIONS_DATA_MAX_AGE=168
+      - EXECUTIONS_DATA_PRUNE_MAX_COUNT=5000
+    volumes:
+      - etax_awake_n8n_data:/home/node/.n8n
+      - ${DATA_FOLDER}/local_files:/home/node/.n8n-files
+    networks:
+      - etax_awake_net
+    mem_limit: 1024m
+    cpus: 1.0
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:5678/healthz || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 25s
+    logging: *default-logging
+
+  # ----------------------------------------------------------------------------
+  # 3. External Task Runner Sidecar (exact same version tag as n8n)
+  # ----------------------------------------------------------------------------
+  etax-awake-runners:
+    image: n8nio/runners:${N8N_IMAGE_TAG:?set N8N_IMAGE_TAG in .env}
+    container_name: etax-awake-runners
+    restart: unless-stopped
+    environment:
+      - N8N_RUNNERS_TASK_BROKER_URI=http://etax-awake-n8n:5679
+      - N8N_RUNNERS_AUTH_TOKEN=${N8N_RUNNERS_AUTH_TOKEN:?set N8N_RUNNERS_AUTH_TOKEN in .env}
+      - GENERIC_TIMEZONE=${GENERIC_TIMEZONE:-Asia/Bangkok}
+    depends_on:
+      - etax-awake-n8n
+    networks:
+      - etax_awake_net
+    mem_limit: 512m
+    cpus: 0.5
+    logging: *default-logging
+
+volumes:
+  etax_awake_web_data:
+    name: etax_awake_web_data
+  etax_awake_n8n_data:
+    name: etax_awake_n8n_data
+
+networks:
+  etax_awake_net:
+    name: etax_awake_net
+    driver: bridge
+  awake-postgres:
+    external: true
+    name: awake-postgres_default

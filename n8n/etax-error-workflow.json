@@ -1,0 +1,40 @@
+{
+  "name": "E-TAX AWAKE — Error Catch-All Alerter",
+  "nodes": [
+    {
+      "id": "22222222-2222-4222-8222-222222222201",
+      "name": "Error Trigger",
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [0, 240],
+      "parameters": {}
+    },
+    {
+      "id": "22222222-2222-4222-8222-222222222202",
+      "name": "Send Error Email",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [280, 240],
+      "parameters": {
+        "resource": "message",
+        "operation": "send",
+        "sendTo": "REPLACE_WITH_YOUR_ALERT_EMAIL",
+        "subject": "=[E-TAX AWAKE ERROR] {{ $json.workflow.name }} failed at {{ $json.execution.lastNodeExecuted }}",
+        "emailType": "text",
+        "message": "=Workflow: {{ $json.workflow.name }}\nNode: {{ $json.execution.lastNodeExecuted }}\nError: {{ $json.execution.error.message }}\nExecution URL: {{ $json.execution.url }}"
+      },
+      "notes": "Assign this workflow in n8n UI: Main Workflow -> Settings -> Error Workflow."
+    }
+  ],
+  "connections": {
+    "Error Trigger": {
+      "main": [
+        [{ "node": "Send Error Email", "type": "main", "index": 0 }]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Bangkok"
+  }
+}
