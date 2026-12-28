@@ -6,7 +6,10 @@
       "name": "Gmail Trigger (PDF)",
       "type": "n8n-nodes-base.gmailTrigger",
       "typeVersion": 1.2,
-      "position": [0, 300],
+      "position": [
+        0,
+        300
+      ],
       "parameters": {
         "pollTimes": {
           "item": [
@@ -32,7 +35,10 @@
       "name": "Split PDF Attachments",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
-      "position": [240, 300],
+      "position": [
+        240,
+        300
+      ],
       "parameters": {
         "mode": "runOnceForAllItems",
         "jsCode": "// Why Code: Gmail attaches files under dynamic keys ($binary.attachment_0, attachment_1, ...).\n// Native Split Out cannot iterate dynamic $binary keys while preserving binary bytes.\nconst out = [];\nfor (const item of $input.all()) {\n  const bin = item.binary || {};\n  for (const [key, fileObj] of Object.entries(bin)) {\n    const mime = (fileObj.mimeType || '').toLowerCase();\n    const name = fileObj.fileName || `${key}.pdf`;\n    if (mime === 'application/pdf' || name.toLowerCase().endsWith('.pdf')) {\n      out.push({\n        json: {\n          gmailMessageId: item.json.id || item.json.messageId || '',\n          gmailSubject: item.json.subject || '',\n          gmailFrom: item.json.from?.text || item.json.from || '',\n          receivedDate: (item.json.date ? new Date(item.json.date) : new Date()).toISOString().slice(0, 10),\n          originalFileName: name,\n          mimeType: 'application/pdf'\n        },\n        binary: {\n          data: fileObj\n        }\n      });\n    }\n  }\n}\nreturn out;"
@@ -44,7 +50,10 @@
       "name": "Extract PDF Text",
       "type": "n8n-nodes-base.extractFromFile",
       "typeVersion": 1,
-      "position": [480, 300],
+      "position": [
+        480,
+        300
+      ],
       "onError": "continueErrorOutput",
       "parameters": {
         "operation": "pdf",
@@ -58,10 +67,13 @@
       "name": "Prepare Gemini Payload",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
-      "position": [720, 220],
+      "position": [
+        720,
+        220
+      ],
       "parameters": {
         "mode": "runOnceForEachItem",
-        "jsCode": "// Why Code: Selects text vs multimodal PDF base64 payload for Gemini 2.5 Flash while keeping $binary alive.\nconst extractedText = String($json.text || '').trim();\nconst isScanned = extractedText.length < 50;\nconst prompt = `คุณคือผู้เชี่ยวชาญบัญชีภาษีประเทศไทย (VAT) วิเคราะห์เอกสารนี้แล้วตอบเป็น JSON เท่านั้น\nกฎคัดกรองเข้มงวด:\n- is_vat_tax_invoice = true เฉพาะเอกสารที่เป็น: ใบกำกับภาษี (เต็มรูป/อย่างย่อ), ใบเสร็จรับเงิน/ใบกำกับภาษี, ใบลดหนี้/ใบเพิ่มหนี้ภาษีมูลค่าเพิ่ม เท่านั้น\n- is_vat_tax_invoice = false สำหรับ: ใบเสนอราคา (Quotation), ใบแจ้งหนี้/ใบวางบิล (Invoice/Billing Note ที่ไม่มีคำว่าใบกำกับภาษี), ใบสั่งซื้อ (PO), ใบเสร็จรับเงินไม่มี VAT, 50 ทวิ (หัก ณ ที่จ่าย), สลิปโอนเงิน, โบรชัวร์\n\nตอบ JSON schema:\n{\n  \"is_vat_tax_invoice\": boolean,\n  \"confidence\": number (0.0-1.0),\n  \"doc_type\": string,\n  \"vendor_name\": string,\n  \"tax_id\": string (13 digits or \"-\"),\n  \"invoice_no\": string,\n  \"doc_date\": \"YYYY-MM-DD\" (คริสต์ศักราช เช่น 2026-12-15),\n  \"subtotal\": number | null,\n  \"vat_amount\": number | null,\n  \"total_amount\": number | null\n}`;\n\nconst parts = [{ text: prompt }];\nif (isScanned) {\n  const buf = await this.helpers.getBinaryDataBuffer(0, 'data');\n  parts.push({\n    inline_data: {\n      mime_type: 'application/pdf',\n      data: buf.toString('base64')\n    }\n  });\n} else {\n  parts.push({ text: `หัวข้ออีเมล: ${$json.gmailSubject}\\nผู้ส่ง: ${$json.gmailFrom}\\nเนื้อหา PDF:\\n${extractedText.slice(0, 12000)}` });\n}\n\nreturn [{\n  json: {\n    ...$json,\n    isScanned,\n    geminiBody: {\n      contents: [{ parts }],\n      generationConfig: {\n        responseMimeType: 'application/json',\n        temperature: 0\n      }\n    }\n  },\n  binary: $input.item.binary\n}];"
+        "jsCode": "// Why Code: Selects text vs multimodal PDF base64 payload for Gemini 2.5 Flash while keeping $binary alive.\nconst src = $('Split PDF Attachments').item.json;\nconst srcBin = $('Split PDF Attachments').item.binary;\nconst extractedText = String($json.text || '').trim();\nconst isScanned = extractedText.length < 50;\nconst prompt = `คุณคือผู้เชี่ยวชาญบัญชีภาษีประเทศไทย (VAT) วิเคราะห์เอกสารนี้แล้วตอบเป็น JSON เท่านั้น\nกฎคัดกรองเข้มงวด:\n- is_vat_tax_invoice = true เฉพาะเอกสารที่เป็น: ใบกำกับภาษี (เต็มรูป/อย่างย่อ), ใบเสร็จรับเงิน/ใบกำกับภาษี, ใบลดหนี้/ใบเพิ่มหนี้ภาษีมูลค่าเพิ่ม เท่านั้น\n- is_vat_tax_invoice = false สำหรับ: ใบเสนอราคา (Quotation), ใบแจ้งหนี้/ใบวางบิล (Invoice/Billing Note ที่ไม่มีคำว่าใบกำกับภาษี), ใบสั่งซื้อ (PO), ใบเสร็จรับเงินไม่มี VAT, 50 ทวิ (หัก ณ ที่จ่าย), สลิปโอนเงิน, โบรชัวร์\n\nตอบ JSON schema:\n{\n  \"is_vat_tax_invoice\": boolean,\n  \"confidence\": number (0.0-1.0),\n  \"doc_type\": string,\n  \"vendor_name\": string,\n  \"tax_id\": string (13 digits or \"-\"),\n  \"invoice_no\": string,\n  \"doc_date\": \"YYYY-MM-DD\" (คริสต์ศักราช เช่น 2026-12-15),\n  \"subtotal\": number | null,\n  \"vat_amount\": number | null,\n  \"total_amount\": number | null\n}`;\n\nconst parts = [{ text: prompt }];\nif (isScanned) {\n  const buf = await this.helpers.getBinaryDataBuffer(0, 'data');\n  parts.push({\n    inline_data: {\n      mime_type: 'application/pdf',\n      data: buf.toString('base64')\n    }\n  });\n} else {\n  parts.push({ text: `หัวข้ออีเมล: ${src.gmailSubject || ''}\\nผู้ส่ง: ${src.gmailFrom || ''}\\nเนื้อหา PDF:\\n${extractedText.slice(0, 12000)}` });\n}\n\nreturn {\n  json: {\n    ...src,\n    isScanned,\n    geminiBody: {\n      contents: [{ parts }],\n      generationConfig: {\n        responseMimeType: 'application/json',\n        temperature: 0\n      }\n    }\n  },\n  binary: $input.item.binary || srcBin\n};"
       },
       "notes": "Why Code: switches between text prompt (normal PDF) and inline PDF vision (scanned PDF) and preserves $binary."
     },
@@ -70,7 +82,10 @@
       "name": "Gemini 2.5 Flash Classifier",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
-      "position": [960, 220],
+      "position": [
+        960,
+        220
+      ],
       "retryOnFail": true,
       "maxTries": 3,
       "waitBetweenTries": 5000,
@@ -91,10 +106,13 @@
       "name": "Parse & Sanity Check VAT",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
-      "position": [1200, 220],
+      "position": [
+        1200,
+        220
+      ],
       "parameters": {
         "mode": "runOnceForEachItem",
-        "jsCode": "// Why Code: Parses Gemini JSON response, validates VAT math & 13-digit Tax ID, builds clean file name.\nconst meta = $('Prepare Gemini Payload').item.json;\nconst bin = $('Prepare Gemini Payload').item.binary;\nconst rawText = $json.candidates?.[0]?.content?.parts?.[0]?.text || '{}';\nlet ai = {};\ntry {\n  ai = JSON.parse(rawText);\n} catch {\n  ai = { is_vat_tax_invoice: false, confidence: 0 };\n}\n\nconst isVat = Boolean(ai.is_vat_tax_invoice) && Number(ai.confidence || 0) >= 0.5;\nconst docDate = /^\\d{4}-\\d{2}-\\d{2}$/.test(String(ai.doc_date || '')) ? ai.doc_date : meta.receivedDate;\nconst monthKey = docDate.slice(0, 7);\nconst vendor = String(ai.vendor_name || 'Unknown').trim().replace(/[\\\\/:*?\"<>|]/g, '').slice(0, 40);\nconst invNo = String(ai.invoice_no || 'NOINV').trim().replace(/[\\\\/:*?\"<>|\\s]/g, '').slice(0, 30);\nconst subtotal = ai.subtotal !== null && ai.subtotal !== undefined ? Number(ai.subtotal) : null;\nconst vatAmount = ai.vat_amount !== null && ai.vat_amount !== undefined ? Number(ai.vat_amount) : null;\nconst totalAmount = ai.total_amount !== null && ai.total_amount !== undefined ? Number(ai.total_amount) : null;\n\nlet status = Number(ai.confidence || 0) >= 0.85 ? 'verified' : 'needs_review';\nif (subtotal !== null && vatAmount !== null && totalAmount !== null) {\n  if (Math.abs((subtotal + vatAmount) - totalAmount) > 0.1) {\n    status = 'needs_review';\n  }\n}\n\nreturn [{\n  json: {\n    isVat,\n    confidence: Number(ai.confidence || 0),\n    docType: ai.doc_type || 'ใบกำกับภาษี (VAT)',\n    vendorName: vendor,\n    taxId: String(ai.tax_id || '-'),\n    invoiceNo: invNo,\n    docDate,\n    monthKey,\n    subtotal,\n    vatAmount,\n    totalAmount,\n    status,\n    displayName: `${docDate}_${vendor}_${invNo}.pdf`,\n    originalFileName: meta.originalFileName,\n    gmailMessageId: meta.gmailMessageId,\n    gmailSubject: meta.gmailSubject,\n    gmailFrom: meta.gmailFrom\n  },\n  binary: bin\n}];"
+        "jsCode": "// Why Code: Parses Gemini JSON response, validates VAT math & 13-digit Tax ID, builds clean file name.\nconst meta = $('Prepare Gemini Payload').item.json;\nconst bin = $('Prepare Gemini Payload').item.binary || $('Split PDF Attachments').item.binary;\nconst rawText = $json.candidates?.[0]?.content?.parts?.[0]?.text || '{}';\nlet ai = {};\ntry {\n  ai = JSON.parse(rawText);\n} catch {\n  ai = { is_vat_tax_invoice: false, confidence: 0 };\n}\n\nconst isVat = Boolean(ai.is_vat_tax_invoice) && Number(ai.confidence || 0) >= 0.5;\nconst docDate = /^\\d{4}-\\d{2}-\\d{2}$/.test(String(ai.doc_date || '')) ? ai.doc_date : meta.receivedDate;\nconst monthKey = docDate.slice(0, 7);\nconst vendor = String(ai.vendor_name || 'Unknown').trim().replace(/[\\\\/:*?\"<>|]/g, '').slice(0, 40);\nconst invNo = String(ai.invoice_no || 'NOINV').trim().replace(/[\\\\/:*?\"<>|\\s]/g, '').slice(0, 30);\nconst subtotal = ai.subtotal !== null && ai.subtotal !== undefined ? Number(ai.subtotal) : null;\nconst vatAmount = ai.vat_amount !== null && ai.vat_amount !== undefined ? Number(ai.vat_amount) : null;\nconst totalAmount = ai.total_amount !== null && ai.total_amount !== undefined ? Number(ai.total_amount) : null;\n\nlet status = Number(ai.confidence || 0) >= 0.85 ? 'verified' : 'needs_review';\nif (subtotal !== null && vatAmount !== null && totalAmount !== null) {\n  if (Math.abs((subtotal + vatAmount) - totalAmount) > 0.1) {\n    status = 'needs_review';\n  }\n}\n\nreturn {\n  json: {\n    isVat,\n    confidence: Number(ai.confidence || 0),\n    docType: ai.doc_type || 'ใบกำกับภาษี (VAT)',\n    vendorName: vendor,\n    taxId: String(ai.tax_id || '-'),\n    invoiceNo: invNo,\n    docDate,\n    monthKey,\n    subtotal,\n    vatAmount,\n    totalAmount,\n    status,\n    displayName: `${docDate}_${vendor}_${invNo}.pdf`,\n    originalFileName: meta.originalFileName,\n    gmailMessageId: meta.gmailMessageId,\n    gmailSubject: meta.gmailSubject,\n    gmailFrom: meta.gmailFrom\n  },\n  binary: bin\n};"
       },
       "notes": "Why Code: parses AI JSON, checks subtotal+VAT=total tolerance, and formats YYYY-MM-DD_Vendor_InvNo.pdf."
     },
@@ -103,10 +121,13 @@
       "name": "Password PDF Fallback",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
-      "position": [720, 460],
+      "position": [
+        720,
+        460
+      ],
       "parameters": {
         "mode": "runOnceForEachItem",
-        "jsCode": "// Why Code: Handles password-protected PDFs by checking email subject/sender for VAT keywords and preserving binary.\nconst src = $('Split PDF Attachments').item.json;\nconst bin = $('Split PDF Attachments').item.binary;\nconst text = `${src.gmailSubject} ${src.gmailFrom} ${src.originalFileName}`.toLowerCase();\nconst looksLikeVat = /(ใบกำกับภาษี|tax\\s*invoice|e-?tax|etax)/i.test(text);\nconst docDate = src.receivedDate;\nconst monthKey = docDate.slice(0, 7);\n\nreturn [{\n  json: {\n    isVat: looksLikeVat,\n    confidence: looksLikeVat ? 0.6 : 0.1,\n    docType: 'ใบกำกับภาษี (ติดรหัสผ่าน)',\n    vendorName: src.gmailFrom || 'Unknown',\n    taxId: '-',\n    invoiceNo: '-',\n    docDate,\n    monthKey,\n    subtotal: null,\n    vatAmount: null,\n    totalAmount: null,\n    status: 'password_protected',\n    displayName: `${docDate}_LOCKED_${src.originalFileName}`,\n    originalFileName: src.originalFileName,\n    gmailMessageId: src.gmailMessageId,\n    gmailSubject: src.gmailSubject,\n    gmailFrom: src.gmailFrom\n  },\n  binary: bin\n}];"
+        "jsCode": "// Why Code: Handles password-protected PDFs by checking email subject/sender for VAT keywords and preserving binary.\nconst src = $('Split PDF Attachments').item.json;\nconst bin = $('Split PDF Attachments').item.binary;\nconst text = `${src.gmailSubject || ''} ${src.gmailFrom || ''} ${src.originalFileName || ''}`.toLowerCase();\nconst looksLikeVat = /(ใบกำกับภาษี|tax\\s*invoice|e-?tax|etax)/i.test(text);\nconst docDate = src.receivedDate;\nconst monthKey = docDate.slice(0, 7);\n\nreturn {\n  json: {\n    isVat: looksLikeVat,\n    confidence: looksLikeVat ? 0.6 : 0.1,\n    docType: 'ใบกำกับภาษี (ติดรหัสผ่าน)',\n    vendorName: src.gmailFrom || 'Unknown',\n    taxId: '-',\n    invoiceNo: '-',\n    docDate,\n    monthKey,\n    subtotal: null,\n    vatAmount: null,\n    totalAmount: null,\n    status: 'password_protected',\n    displayName: `${docDate}_LOCKED_${src.originalFileName}`,\n    originalFileName: src.originalFileName,\n    gmailMessageId: src.gmailMessageId,\n    gmailSubject: src.gmailSubject,\n    gmailFrom: src.gmailFrom\n  },\n  binary: bin\n};"
       },
       "notes": "Fallback branch when Extract PDF Text fails due to password-protected PDF."
     },
@@ -115,7 +136,10 @@
       "name": "IF Is VAT Tax Invoice",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.2,
-      "position": [1440, 300],
+      "position": [
+        1440,
+        300
+      ],
       "parameters": {
         "conditions": {
           "options": {
@@ -144,7 +168,10 @@
       "name": "Find Month Folder (Drive)",
       "type": "n8n-nodes-base.googleDrive",
       "typeVersion": 3,
-      "position": [1700, 180],
+      "position": [
+        1700,
+        180
+      ],
       "alwaysOutputData": true,
       "retryOnFail": true,
       "maxTries": 3,
@@ -170,7 +197,10 @@
       "name": "IF Folder Exists",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.2,
-      "position": [1940, 180],
+      "position": [
+        1940,
+        180
+      ],
       "parameters": {
         "conditions": {
           "options": {
@@ -199,7 +229,10 @@
       "name": "Create Month Folder (Drive)",
       "type": "n8n-nodes-base.googleDrive",
       "typeVersion": 3,
-      "position": [2180, 260],
+      "position": [
+        2180,
+        260
+      ],
       "retryOnFail": true,
       "maxTries": 3,
       "waitBetweenTries": 5000,
@@ -225,7 +258,10 @@
       "name": "Merge Folder ID + PDF Binary",
       "type": "n8n-nodes-base.merge",
       "typeVersion": 3,
-      "position": [2440, 260],
+      "position": [
+        2440,
+        260
+      ],
       "parameters": {
         "mode": "combine",
         "combineBy": "combineByPosition",
@@ -238,7 +274,10 @@
       "name": "Upload PDF to Google Drive",
       "type": "n8n-nodes-base.googleDrive",
       "typeVersion": 3,
-      "position": [2680, 260],
+      "position": [
+        2680,
+        260
+      ],
       "retryOnFail": true,
       "maxTries": 3,
       "waitBetweenTries": 5000,
@@ -265,7 +304,10 @@
       "name": "Append Row to Google Sheets",
       "type": "n8n-nodes-base.googleSheets",
       "typeVersion": 4.5,
-      "position": [2940, 180],
+      "position": [
+        2940,
+        180
+      ],
       "retryOnFail": true,
       "maxTries": 3,
       "waitBetweenTries": 5000,
@@ -307,7 +349,10 @@
       "name": "Sync to E-TAX AWAKE Web App",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
-      "position": [2940, 360],
+      "position": [
+        2940,
+        360
+      ],
       "retryOnFail": true,
       "maxTries": 3,
       "waitBetweenTries": 5000,
@@ -347,7 +392,10 @@
       "name": "Gmail Label eTax-Saved",
       "type": "n8n-nodes-base.gmail",
       "typeVersion": 2.1,
-      "position": [3200, 180],
+      "position": [
+        3200,
+        180
+      ],
       "retryOnFail": true,
       "maxTries": 3,
       "waitBetweenTries": 5000,
@@ -364,7 +412,10 @@
       "name": "Gmail Label eTax-Ignored",
       "type": "n8n-nodes-base.gmail",
       "typeVersion": 2.1,
-      "position": [1700, 440],
+      "position": [
+        1700,
+        440
+      ],
       "retryOnFail": true,
       "maxTries": 3,
       "waitBetweenTries": 5000,
@@ -380,83 +431,187 @@
   "connections": {
     "Gmail Trigger (PDF)": {
       "main": [
-        [{ "node": "Split PDF Attachments", "type": "main", "index": 0 }]
+        [
+          {
+            "node": "Split PDF Attachments",
+            "type": "main",
+            "index": 0
+          }
+        ]
       ]
     },
     "Split PDF Attachments": {
       "main": [
-        [{ "node": "Extract PDF Text", "type": "main", "index": 0 }]
+        [
+          {
+            "node": "Extract PDF Text",
+            "type": "main",
+            "index": 0
+          }
+        ]
       ]
     },
     "Extract PDF Text": {
       "main": [
-        [{ "node": "Prepare Gemini Payload", "type": "main", "index": 0 }],
-        [{ "node": "Password PDF Fallback", "type": "main", "index": 0 }]
+        [
+          {
+            "node": "Prepare Gemini Payload",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Password PDF Fallback",
+            "type": "main",
+            "index": 0
+          }
+        ]
       ]
     },
     "Prepare Gemini Payload": {
       "main": [
-        [{ "node": "Gemini 2.5 Flash Classifier", "type": "main", "index": 0 }]
+        [
+          {
+            "node": "Gemini 2.5 Flash Classifier",
+            "type": "main",
+            "index": 0
+          }
+        ]
       ]
     },
     "Gemini 2.5 Flash Classifier": {
       "main": [
-        [{ "node": "Parse & Sanity Check VAT", "type": "main", "index": 0 }]
+        [
+          {
+            "node": "Parse & Sanity Check VAT",
+            "type": "main",
+            "index": 0
+          }
+        ]
       ]
     },
     "Parse & Sanity Check VAT": {
       "main": [
-        [{ "node": "IF Is VAT Tax Invoice", "type": "main", "index": 0 }]
+        [
+          {
+            "node": "IF Is VAT Tax Invoice",
+            "type": "main",
+            "index": 0
+          }
+        ]
       ]
     },
     "Password PDF Fallback": {
       "main": [
-        [{ "node": "IF Is VAT Tax Invoice", "type": "main", "index": 0 }]
+        [
+          {
+            "node": "IF Is VAT Tax Invoice",
+            "type": "main",
+            "index": 0
+          }
+        ]
       ]
     },
     "IF Is VAT Tax Invoice": {
       "main": [
         [
-          { "node": "Find Month Folder (Drive)", "type": "main", "index": 0 },
-          { "node": "Merge Folder ID + PDF Binary", "type": "main", "index": 1 }
+          {
+            "node": "Find Month Folder (Drive)",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Merge Folder ID + PDF Binary",
+            "type": "main",
+            "index": 1
+          }
         ],
         [
-          { "node": "Gmail Label eTax-Ignored", "type": "main", "index": 0 }
+          {
+            "node": "Gmail Label eTax-Ignored",
+            "type": "main",
+            "index": 0
+          }
         ]
       ]
     },
     "Find Month Folder (Drive)": {
       "main": [
-        [{ "node": "IF Folder Exists", "type": "main", "index": 0 }]
+        [
+          {
+            "node": "IF Folder Exists",
+            "type": "main",
+            "index": 0
+          }
+        ]
       ]
     },
     "IF Folder Exists": {
       "main": [
-        [{ "node": "Merge Folder ID + PDF Binary", "type": "main", "index": 0 }],
-        [{ "node": "Create Month Folder (Drive)", "type": "main", "index": 0 }]
+        [
+          {
+            "node": "Merge Folder ID + PDF Binary",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Create Month Folder (Drive)",
+            "type": "main",
+            "index": 0
+          }
+        ]
       ]
     },
     "Create Month Folder (Drive)": {
       "main": [
-        [{ "node": "Merge Folder ID + PDF Binary", "type": "main", "index": 0 }]
+        [
+          {
+            "node": "Merge Folder ID + PDF Binary",
+            "type": "main",
+            "index": 0
+          }
+        ]
       ]
     },
     "Merge Folder ID + PDF Binary": {
       "main": [
-        [{ "node": "Upload PDF to Google Drive", "type": "main", "index": 0 }]
+        [
+          {
+            "node": "Upload PDF to Google Drive",
+            "type": "main",
+            "index": 0
+          }
+        ]
       ]
     },
     "Upload PDF to Google Drive": {
       "main": [
         [
-          { "node": "Append Row to Google Sheets", "type": "main", "index": 0 },
-          { "node": "Sync to E-TAX AWAKE Web App", "type": "main", "index": 0 }
+          {
+            "node": "Append Row to Google Sheets",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Sync to E-TAX AWAKE Web App",
+            "type": "main",
+            "index": 0
+          }
         ]
       ]
     },
     "Append Row to Google Sheets": {
       "main": [
-        [{ "node": "Gmail Label eTax-Saved", "type": "main", "index": 0 }]
+        [
+          {
+            "node": "Gmail Label eTax-Saved",
+            "type": "main",
+            "index": 0
+          }
+        ]
       ]
     }
   },
